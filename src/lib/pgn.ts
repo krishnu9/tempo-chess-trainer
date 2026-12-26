@@ -1,34 +1,4 @@
-import { Chess } from 'chess.js'
 import type { TreeNode } from './types'
-
-export type PgnImport = { lines: string[][]; skipped: number }
-
-/**
- * Reads the mainline of every game in a PGN file. Variations are ignored.
- * Splits on [Event] tags so a multi-game file loads one game at a time.
- */
-export function parsePgn(text: string): PgnImport {
-  const chunks = /^\s*\[Event\s/m.test(text) ? text.split(/(?=^\s*\[Event\s)/m) : [text]
-  const lines: string[][] = []
-  let skipped = 0
-  for (const chunk of chunks) {
-    if (!chunk.trim()) continue
-    try {
-      const game = new Chess()
-      game.loadPgn(chunk)
-      if (game.getHeaders().FEN) {
-        skipped++
-        continue
-      }
-      const history = game.history()
-      if (history.length) lines.push(history)
-      else skipped++
-    } catch {
-      skipped++
-    }
-  }
-  return { lines, skipped }
-}
 
 /** Movetext with notes as comments. Braces would end a comment early, so they become parentheses. */
 function movetext(line: TreeNode[]): string {

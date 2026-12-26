@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { notesFor, setNote } from '../notes'
-import { parsePgn, toPgn } from '../pgn'
+import { toPgn } from '../pgn'
+import { mergeGames, readPgn } from '../pgn-import'
 import { addLine, emptyRoot, getNode } from '../tree'
 
 const build = (...lines: string[][]) => lines.reduce((root, line) => addLine(root, line).root, emptyRoot())
@@ -39,6 +40,8 @@ describe('move notes', () => {
     root = setNote(root, ['e2e4'], 'Open {fast}\nlines')
     const pgn = toPgn(root, 'Notes')
     expect(pgn).toContain('1. e4 {Open (fast) lines} 1... e5 2. Nf3 *')
-    expect(parsePgn(pgn)).toEqual({ lines: [['e4', 'e5', 'Nf3']], skipped: 0 })
+    const { games } = readPgn(pgn)
+    const back = mergeGames(emptyRoot(), 'white', games, { variations: true, notes: true }).root
+    expect(back).toEqual(setNote(build(['e4', 'e5', 'Nf3']), ['e2e4'], 'Open (fast) lines'))
   })
 })

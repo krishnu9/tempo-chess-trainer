@@ -9,7 +9,8 @@ workflows in one local-first dashboard:
    opponent's most popular replies with Lichess game shares, so you can cover
    the moves you actually face.
 
-Everything runs in the browser. There is no account, database, or runtime API.
+Everything runs in the browser. There is no account, database, or API of its own.
+Importing a Lichess study by link downloads it straight from lichess.org.
 Next.js only serves the shell; all study data stays in `localStorage`.
 
 ## Quick start
@@ -42,9 +43,12 @@ Oxlint.
   - Weighted coverage shows the share of opponent games you have a reply to.
   - **Coverage gaps** lists the heaviest popular replies you do not answer yet.
   - **Draft popular lines** extends the tree to 85% coverage, 8 plies deep.
+  - **PGN and Lichess study import** — paste a PGN, pick a file, or enter a
+    study link. Every variation is added, comments become notes, and a check
+    step lists what will be added or skipped first.
+  - **PGN export** — one game per line.
   - **Notes on moves** — say why you play a move. The note is kept in backups
     and exported as a PGN comment.
-  - **PGN import and export** — paste or pick a PGN; each mainline is added.
 - **Opening library** — 3,800+ ECO lines with search, ECO filters, a move
   browser, import into a repertoire, and line drills as either colour.
 - **Trainer** — review due cards, drill your weak cards, play out a weighted
@@ -122,5 +126,7 @@ metadata only, because study data lives in `localStorage`.
   your own opponents.
 - "Draft popular lines" picks popular moves, not engine-best moves.
 - `localStorage` is small (about 5 MB). Export a backup for large repertoires.
-- PGN import reads mainlines only. Variations are ignored.
+- Import skips games from a custom start position and other chess variants. Your
+  own moves marked `?` or `??` are left out with their continuations.
+- Only public or unlisted Lichess studies load by link. Export a private one as PGN.
 - No cloud sync, engine analysis, or accounts yet.
