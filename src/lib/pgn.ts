@@ -30,15 +30,27 @@ export function parsePgn(text: string): PgnImport {
   return { lines, skipped }
 }
 
+/** Movetext with notes as comments. Braces would end a comment early, so they become parentheses. */
+function movetext(line: TreeNode[]): string {
+  return line
+    .map(({ san }, i) => {
+      const number = `${Math.floor(i / 2) + 1}.`
+      const prefix = i % 2 === 0 ? `${number} ` : line[i - 1].note ? `${number}.. ` : ''
+      const comment = line[i].note?.replace(/\s+/g, ' ').replace(/{/g, '(').replace(/}/g, ')')
+      return `${prefix}${san}${comment ? ` {${comment}}` : ''}`
+    })
+    .join(' ')
+}
+
 /** One game per leaf path. Opening trees with shared moves repeat the shared prefix. */
 export function toPgn(root: TreeNode, name: string, date = new Date()): string {
-  const games: string[][] = []
-  const collect = (node: TreeNode, sans: string[]) => {
+  const games: TreeNode[][] = []
+  const collect = (node: TreeNode, line: TreeNode[]) => {
     if (!node.children.length) {
-      if (sans.length) games.push(sans)
+      if (line.length) games.push(line)
       return
     }
-    for (const child of node.children) collect(child, [...sans, child.san])
+    for (const child of node.children) collect(child, [...line, child])
   }
   collect(root, [])
   if (!games.length) return ''
@@ -48,7 +60,7 @@ export function toPgn(root: TreeNode, name: string, date = new Date()): string {
   const event = name.replace(/"/g, "'")
 
   return `${games
-    .map((sans) => {
+    .map((line) => {
       const headers = [
         `[Event "${event}"]`,
         '[Site "Tempo"]',
@@ -58,8 +70,7 @@ export function toPgn(root: TreeNode, name: string, date = new Date()): string {
         '[Black "?"]',
         '[Result "*"]',
       ].join('\n')
-      const moves = sans.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san)).join(' ')
-      return `${headers}\n\n${moves} *`
+      return `${headers}\n\n${movetext(line)} *`
     })
     .join('\n\n')}\n`
 }

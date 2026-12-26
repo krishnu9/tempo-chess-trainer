@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { createSeed } from '../data/seed'
 import { uid } from '../lib/format'
+import { setNote } from '../lib/notes'
 import { cardKey, gradeCard, newCard } from '../lib/srs'
 import { getStats } from '../lib/stats'
 import type { AppState, Attempt, Card, Repertoire, Settings, Side, TreeNode } from '../lib/types'
@@ -40,6 +41,7 @@ type Store = Data & {
   addLinesTo: (id: string, lines: string[][]) => number
   addMoveTo: (id: string, parentPath: string[], san: string) => string[] | null
   removeNodeAt: (id: string, path: string[]) => void
+  setNoteAt: (id: string, path: string[], note: string) => void
   draft: (id: string) => number
   recordResult: (result: Result) => void
   resetDemo: () => void
@@ -58,6 +60,7 @@ type Backup = {
 const validNode = (value: unknown): boolean => {
   const node = value as TreeNode | null
   if (!node || typeof node.fen !== 'string' || !Array.isArray(node.children)) return false
+  if (node.note !== undefined && typeof node.note !== 'string') return false
   return node.children.every(validNode)
 }
 
@@ -165,6 +168,14 @@ export const useStore = create<Store>()(
         set((s) => ({
           repertoires: s.repertoires.map((r) => (r.id === id ? touch(r, removeAt(r.root, path)) : r)),
         }))
+      },
+
+      setNoteAt: (id, path, note) => {
+        const rep = get().repertoires.find((r) => r.id === id)
+        if (!rep) return
+        const root = setNote(rep.root, path, note)
+        if (root === rep.root) return
+        set((s) => ({ repertoires: s.repertoires.map((r) => (r.id === id ? touch(r, root) : r)) }))
       },
 
       draft: (id) => {

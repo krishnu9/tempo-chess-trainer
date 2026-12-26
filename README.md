@@ -42,12 +42,14 @@ Oxlint.
   - Weighted coverage shows the share of opponent games you have answered.
   - **Coverage gaps** lists the heaviest popular replies you do not answer yet.
   - **Draft popular lines** extends the tree to 85% coverage, 8 plies deep.
+  - **Notes on moves** — say why you play a move. The note is kept in backups
+    and exported as a PGN comment.
   - **PGN import and export** — paste or pick a PGN; each mainline is added.
 - **Opening library** — 3,800+ ECO lines with search, ECO filters, a move
   browser, import into a repertoire, and line drills as either colour.
 - **Trainer** — review due cards, drill your weak cards, play out a weighted
-  random line, or drill one line. Misses show the expected arrow, then repeat
-  in 10 minutes.
+  random line, or drill one line. Misses show the expected arrow and
+  your note on the move, then repeat in 10 minutes.
 - **Progress** — accuracy by opening, 12-week heatmap, settings, JSON backup.
 - **Dark and light themes**, keyboard shortcuts, and mobile layouts.
 
