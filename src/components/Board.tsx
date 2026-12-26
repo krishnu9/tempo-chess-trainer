@@ -3,6 +3,7 @@ import { Chessboard } from 'react-chessboard'
 import type { Arrow } from 'react-chessboard'
 import { legalMoves } from '@/lib/chess'
 import type { Side } from '@/lib/types'
+import { useStore } from '@/store/store'
 
 export type BoardMove = {
   from: string
@@ -24,7 +25,6 @@ export function Board({
   lastMove,
   arrows,
   interactive = true,
-  boardTheme = 'green',
 }: {
   fen: string
   orientation: Side
@@ -32,8 +32,8 @@ export function Board({
   lastMove?: { from: string; to: string } | null
   arrows?: Arrow[]
   interactive?: boolean
-  boardTheme?: keyof typeof themes
 }) {
+  const boardTheme = useStore((s) => s.settings.boardTheme)
   const [selected, setSelected] = useState<string | null>(null)
   const moves = useMemo(() => legalMoves(fen), [fen])
   useEffect(() => setSelected(null), [fen])

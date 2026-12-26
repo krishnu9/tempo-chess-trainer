@@ -39,7 +39,7 @@ Oxlint.
   streak, 30-day review activity, coverage per side, weak positions.
 - **Repertoire builder** — board plus move tree plus popularity panel.
   - Click a popular move to add it, or play any legal move on the board.
-  - Weighted coverage shows the share of opponent games you have answered.
+  - Weighted coverage shows the share of opponent games you have a reply to.
   - **Coverage gaps** lists the heaviest popular replies you do not answer yet.
   - **Draft popular lines** extends the tree to 85% coverage, 8 plies deep.
   - **Notes on moves** — say why you play a move. The note is kept in backups
@@ -53,7 +53,7 @@ Oxlint.
 - **Progress** — accuracy by opening, 12-week heatmap, settings, JSON backup.
 - **Dark and light themes**, keyboard shortcuts, and mobile layouts.
 
-Keyboard in a session: `Space` shows the hint, `Enter` advances after a correct
+Keyboard in a session: `Space` shows the hint (it counts as a miss), `Enter` advances after a correct
 move.
 
 ## Repertoire model
@@ -61,8 +61,9 @@ move.
 A repertoire is a tree of positions. A node on **your** turn with at least one
 child is a review card. Cards are keyed by repertoire plus board position, so
 transpositions share one schedule. The scheduler is simplified SM-2: a correct
-answer grows the interval by the card's ease, a miss resets the interval and
-lowers the ease.
+answer to a due card grows the interval by the card's ease, a miss resets the
+interval and lowers the ease. A correct answer before the due date is practice
+and leaves the schedule unchanged.
 
 All state lives in `localStorage` under `tempo-state`, versioned with
 `schemaVersion` and stable IDs so a sync layer can be added later. Use the

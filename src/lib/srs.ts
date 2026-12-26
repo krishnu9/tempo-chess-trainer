@@ -1,4 +1,6 @@
-import type { Card } from './types'
+import { epd } from './chess'
+import { myPositions } from './tree'
+import type { Card, Repertoire } from './types'
 
 export const DAY = 86_400_000
 export const MINUTE = 60_000
@@ -37,6 +39,19 @@ export function gradeCard(card: Card, correct: boolean, now = Date.now()): Card 
     due: now + interval * DAY,
     lastReviewed: now,
   }
+}
+
+/** Grades an answer, but a correct answer before the due date is practice and leaves the schedule alone. */
+export function reviewCard(card: Card, correct: boolean, now = Date.now()): Card {
+  return correct && !isDue(card, now) ? card : gradeCard(card, correct, now)
+}
+
+/** Drops cards whose position is no longer a decision point in its repertoire. */
+export function pruneCards(cards: Record<string, Card>, reps: Repertoire[]): Record<string, Card> {
+  const live = new Set(
+    reps.flatMap((rep) => myPositions(rep.root, rep.side).map(({ node }) => cardKey(rep.id, epd(node.fen)))),
+  )
+  return Object.fromEntries(Object.entries(cards).filter(([key]) => live.has(key)))
 }
 
 export const isDue = (card: Card | undefined, now: number) => !card || card.due <= now

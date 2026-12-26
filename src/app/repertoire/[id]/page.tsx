@@ -189,7 +189,7 @@ export default function RepertoireDetail() {
   const stats = node ? getStats(node.fen) : null
   const myTurn = rep && node ? turn(node.fen) === rep.side : false
   const covered = useMemo(() => new Set(node?.children.map((c) => c.uci) ?? []), [node])
-  const nodeCov = rep && node ? nodeCoverage(node, rep.side, (fen) => {
+  const nodeCov = rep && node ? nodeCoverage(rep.root, node, rep.side, (fen) => {
     const s = getStats(fen)
     return s ? { total: s.total, moves: s.moves.map((m) => ({ uci: m.uci, san: m.san, games: m.games })) } : null
   }) : null
@@ -506,7 +506,7 @@ export default function RepertoireDetail() {
 
           <Panel
             title="Coverage gaps"
-            subtitle="Popular opponent moves not in your tree"
+            subtitle="Popular opponent moves you have no reply to"
             bodyClassName="p-2"
           >
             {statsState === 'loading' ? (
@@ -702,7 +702,7 @@ export default function RepertoireDetail() {
       >
         <p className="text-sm text-muted-foreground">
           Delete <span className="font-mono font-medium text-ink">{deleteTarget?.san}</span> and every move after it?
-          The branch is removed from this repertoire.
+          The branch and its review progress are removed from this repertoire.
         </p>
       </Modal>
     </div>
