@@ -1,4 +1,4 @@
-import { START_FEN, playSan, playUci, turn } from './chess'
+import { START_FEN, epd, playSan, playUci, turn } from './chess'
 import type { Side, TreeNode } from './types'
 
 export const emptyRoot = (): TreeNode => ({ san: '', uci: '', fen: START_FEN, children: [] })
@@ -116,7 +116,13 @@ export type Lookup = (fen: string) => {
   moves: { uci: string; san: string; games: number }[]
 } | null
 
+/** Positions where you have a reply, so a move that transposes into one counts as answered. */
+function answeredPositions(root: TreeNode, side: Side): Set<string> {
+  return new Set(myPositions(root, side).map(({ node }) => epd(node.fen)))
+}
+
 export function coverage(root: TreeNode, side: Side, lookup: Lookup) {
+  const answered = answeredPositions(root, side)
   let covered = 0
   let total = 0
   walk(root, (node) => {
@@ -126,6 +132,7 @@ export function coverage(root: TreeNode, side: Side, lookup: Lookup) {
     if (!stats || !stats.total) return
     total += stats.total
     for (const child of node.children) {
+      if (!answered.has(epd(child.fen))) continue
       const played = stats.moves.find((m) => m.uci === child.uci)
       if (played) covered += played.games
     }
@@ -133,12 +140,14 @@ export function coverage(root: TreeNode, side: Side, lookup: Lookup) {
   return { pct: total ? covered / total : 0, covered, total }
 }
 
-export function nodeCoverage(node: TreeNode, side: Side, lookup: Lookup) {
+export function nodeCoverage(root: TreeNode, node: TreeNode, side: Side, lookup: Lookup) {
   if (turn(node.fen) === side) return null
   const stats = lookup(node.fen)
   if (!stats || !stats.total) return null
+  const answered = answeredPositions(root, side)
   let covered = 0
   for (const child of node.children) {
+    if (!answered.has(epd(child.fen))) continue
     const played = stats.moves.find((m) => m.uci === child.uci)
     if (played) covered += played.games
   }
@@ -154,14 +163,15 @@ export type Gap = {
   share: number
 }
 
-/** Popular opponent moves missing from the tree, heaviest first. */
+/** Popular opponent moves you have no reply to, heaviest first. */
 export function coverageGaps(root: TreeNode, side: Side, lookup: Lookup, limit = 8): Gap[] {
+  const answered = answeredPositions(root, side)
   const gaps: Gap[] = []
   walk(root, (node, path) => {
     if (turn(node.fen) === side || !node.children.length) return
     const stats = lookup(node.fen)
     if (!stats || !stats.total) return
-    const covered = new Set(node.children.map((c) => c.uci))
+    const covered = new Set(node.children.filter((c) => answered.has(epd(c.fen))).map((c) => c.uci))
     for (const move of stats.moves) {
       if (covered.has(move.uci)) continue
       gaps.push({

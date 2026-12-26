@@ -1,6 +1,6 @@
 'use client'
 
-import { BookOpen, Library, LayoutDashboard, Menu, Moon, Sun, Target, TrendingUp, X } from 'lucide-react'
+import { BookOpen, Library, LayoutDashboard, Menu, Moon, Sun, Swords, Target, TrendingUp, X } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -13,6 +13,7 @@ const NAV = [
   { to: '/repertoire', label: 'Repertoires', icon: Library },
   { to: '/openings', label: 'Openings', icon: BookOpen },
   { to: '/train', label: 'Trainer', icon: Target },
+  { to: '/games', label: 'My games', icon: Swords },
   { to: '/progress', label: 'Progress', icon: TrendingUp },
 ]
 
@@ -21,6 +22,7 @@ const TITLES: Record<string, string> = {
   '/repertoire': 'Repertoires',
   '/openings': 'Opening library',
   '/train': 'Trainer',
+  '/games': 'My games',
   '/progress': 'Progress',
 }
 

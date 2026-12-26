@@ -2,7 +2,9 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { createSeed } from '../data/seed'
 import { uid } from '../lib/format'
-import { cardKey, gradeCard, newCard } from '../lib/srs'
+import { mergeGames, type MergeOptions, type MergeResult, type PgnGame } from '../lib/pgn-import'
+import { setNote } from '../lib/notes'
+import { cardKey, newCard, pruneCards, reviewCard } from '../lib/srs'
 import { getStats } from '../lib/stats'
 import type { AppState, Attempt, Card, Repertoire, Settings, Side, TreeNode } from '../lib/types'
 import { addLine, addMove, coverage, countNodes, draftFromPopular, removeAt } from '../lib/tree'
@@ -38,8 +40,11 @@ type Store = Data & {
   deleteRepertoire: (id: string) => void
   addLineTo: (id: string, sans: string[]) => string[] | null
   addLinesTo: (id: string, lines: string[][]) => number
+  /** Returns null, and changes nothing, when browser storage is full. */
+  importGames: (id: string, games: PgnGame[], options: MergeOptions) => MergeResult | null
   addMoveTo: (id: string, parentPath: string[], san: string) => string[] | null
   removeNodeAt: (id: string, path: string[]) => void
+  setNoteAt: (id: string, path: string[], note: string) => void
   draft: (id: string) => number
   setRoot: (id: string, root: TreeNode) => void
   recordResult: (result: Result) => void
@@ -59,6 +64,7 @@ type Backup = {
 const validNode = (value: unknown): boolean => {
   const node = value as TreeNode | null
   if (!node || typeof node.fen !== 'string' || !Array.isArray(node.children)) return false
+  if (node.note !== undefined && typeof node.note !== 'string') return false
   return node.children.every(validNode)
 }
 
@@ -151,6 +157,24 @@ export const useStore = create<Store>()(
         return lines.length
       },
 
+      importGames: (id, games, options) => {
+        const before = get().repertoires
+        const rep = before.find((r) => r.id === id)
+        if (!rep) return null
+        const result = mergeGames(rep.root, rep.side, games, options)
+        try {
+          set({ repertoires: before.map((r) => (r.id === id ? touch(r, result.root) : r)) })
+        } catch {
+          // Saving throws when localStorage is full, after the state in memory has changed.
+          // Storage still holds the old state, so a second failure is harmless.
+          try {
+            set({ repertoires: before })
+          } catch {}
+          return null
+        }
+        return result
+      },
+
       addMoveTo: (id, parentPath, san) => {
         const rep = get().repertoires.find((r) => r.id === id)
         if (!rep) return null
@@ -163,9 +187,18 @@ export const useStore = create<Store>()(
       removeNodeAt: (id, path) => {
         const rep = get().repertoires.find((r) => r.id === id)
         if (!rep || !path.length) return
-        set((s) => ({
-          repertoires: s.repertoires.map((r) => (r.id === id ? touch(r, removeAt(r.root, path)) : r)),
-        }))
+        set((s) => {
+          const repertoires = s.repertoires.map((r) => (r.id === id ? touch(r, removeAt(r.root, path)) : r))
+          return { repertoires, cards: pruneCards(s.cards, repertoires) }
+        })
+      },
+
+      setNoteAt: (id, path, note) => {
+        const rep = get().repertoires.find((r) => r.id === id)
+        if (!rep) return
+        const root = setNote(rep.root, path, note)
+        if (root === rep.root) return
+        set((s) => ({ repertoires: s.repertoires.map((r) => (r.id === id ? touch(r, root) : r)) }))
       },
 
       draft: (id) => {
@@ -189,7 +222,7 @@ export const useStore = create<Store>()(
           let cards = s.cards
           if (grade && repId) {
             const base = s.cards[key] ?? newCard(repId, position)
-            cards = { ...s.cards, [key]: gradeCard(base, correct) }
+            cards = { ...s.cards, [key]: reviewCard(base, correct) }
           }
           const attempt: Attempt = { ts: Date.now(), repId, epd: position, name, correct, ms }
           const attempts = [...s.attempts, attempt].slice(-5000)
@@ -209,13 +242,10 @@ export const useStore = create<Store>()(
       importData: (text) => {
         const parsed = JSON.parse(text) as Partial<Data>
         validateImport(parsed)
-        const ids = new Set(parsed.repertoires.map((r) => r.id))
-        const cards = Object.fromEntries(
-          Object.entries(parsed.cards).filter(([, c]) => ids.has((c as Card).repId)),
-        )
+        const cards = pruneCards(parsed.cards, parsed.repertoires)
         set((s) => ({
           repertoires: parsed.repertoires as Repertoire[],
-          cards: cards as Record<string, Card>,
+          cards,
           attempts: (parsed.attempts as Attempt[]).slice(-5000),
           settings: { ...s.settings, ...(parsed.settings ?? {}), seeded: false },
         }))
@@ -229,6 +259,11 @@ export const useStore = create<Store>()(
     {
       name: STORAGE_KEY,
       version: 1,
+      // Older versions kept the cards of deleted moves, so drop them on load.
+      merge: (persisted, current) => {
+        const state = { ...current, ...(persisted as Partial<Data> | undefined) }
+        return { ...state, cards: pruneCards(state.cards, state.repertoires) }
+      },
       partialize: (s) => ({
         schemaVersion: s.schemaVersion,
         settings: s.settings,
