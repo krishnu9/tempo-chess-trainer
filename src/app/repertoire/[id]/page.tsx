@@ -19,6 +19,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { Board, type BoardMove } from '@/components/Board'
+import { DraftDialog } from '@/components/DraftDialog'
+import { EnginePanel } from '@/components/EnginePanel'
 import { ImportPgnDialog } from '@/components/ImportPgnDialog'
 import { MoveStats } from '@/components/MoveStats'
 import { NoteEditor } from '@/components/NoteEditor'
@@ -159,7 +161,6 @@ export default function RepertoireDetail() {
   const removeNodeAt = useStore((s) => s.removeNodeAt)
   const renameRepertoire = useStore((s) => s.renameRepertoire)
   const setNoteAt = useStore((s) => s.setNoteAt)
-  const draft = useStore((s) => s.draft)
   const { state: statsState, error: statsError, retry } = useStats()
 
   const rep = repertoires.find((r) => r.id === id)
@@ -236,10 +237,8 @@ export default function RepertoireDetail() {
     router.push(`/train?${query}`)
   }
 
-  const doDraft = () => {
-    const added = draft(rep.id)
+  const onDrafted = (added: number) => {
     setDraftAdded(added)
-    setDraftOpen(false)
     setPath([])
   }
 
@@ -476,9 +475,11 @@ export default function RepertoireDetail() {
               Draft popular lines
             </Button>
             <p className="mt-1.5 text-center text-[10px] leading-4 text-muted-foreground">
-              Adds the top opponent moves to 85% and the most popular reply
+              Adds the top opponent moves to 85% and a popular, sound reply
             </p>
           </Panel>
+
+          <EnginePanel key={rep.id} rep={rep} path={path} onSelect={setPath} />
 
           <Panel
             title="Coverage gaps"
@@ -531,37 +532,7 @@ export default function RepertoireDetail() {
         </div>
       </div>
 
-      <Modal
-        open={draftOpen}
-        onClose={() => setDraftOpen(false)}
-        title="Draft from popular moves"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setDraftOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={doDraft}>
-              <Zap size={14} />
-              Draft lines
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3 text-sm text-muted-foreground">
-          <p>
-            Tempo will extend <span className="font-medium text-ink">{rep.name}</span> along the most common opponent
-            moves until each branch covers 85% of games.
-          </p>
-          <ul className="list-disc space-y-1 pl-4 text-xs">
-            <li>Depth limit: 8 plies</li>
-            <li>Replies: the most popular move in the position</li>
-            <li>Cap: about 600 new positions</li>
-          </ul>
-          <p className="text-xs">
-            These are popular moves, not engine-best moves. Review and prune the tree afterwards.
-          </p>
-        </div>
-      </Modal>
+      <DraftDialog rep={rep} open={draftOpen} onClose={() => setDraftOpen(false)} onDrafted={onDrafted} />
 
       <ImportPgnDialog
         rep={rep}
