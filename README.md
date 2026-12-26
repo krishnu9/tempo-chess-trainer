@@ -168,3 +168,13 @@ metadata only, because study data lives in `localStorage`.
   own moves marked `?` or `??` are left out with their continuations.
 - Only public or unlisted Lichess studies load by link. Export a private one as PGN.
 - No cloud sync or accounts yet.
+
+## Licence
+
+Tempo is free software under the GNU General Public License, version 3 or (at
+your option) any later version. See [LICENSE](LICENSE). It comes with no
+warranty.
+
+The opening names and lines come from
+[lichess-org/chess-openings](https://github.com/lichess-org/chess-openings),
+which is in the public domain (CC0).
