@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { createSeed } from '../data/seed'
 import { uid } from '../lib/format'
+import { mergeGames, type MergeOptions, type MergeResult, type PgnGame } from '../lib/pgn-import'
 import { cardKey, gradeCard, newCard } from '../lib/srs'
 import { getStats } from '../lib/stats'
 import type { AppState, Attempt, Card, Repertoire, Settings, Side, TreeNode } from '../lib/types'
@@ -38,6 +39,8 @@ type Store = Data & {
   deleteRepertoire: (id: string) => void
   addLineTo: (id: string, sans: string[]) => string[] | null
   addLinesTo: (id: string, lines: string[][]) => number
+  /** Returns null, and changes nothing, when browser storage is full. */
+  importGames: (id: string, games: PgnGame[], options: MergeOptions) => MergeResult | null
   addMoveTo: (id: string, parentPath: string[], san: string) => string[] | null
   removeNodeAt: (id: string, path: string[]) => void
   draft: (id: string) => number
@@ -148,6 +151,24 @@ export const useStore = create<Store>()(
         for (const sans of lines) root = addLine(root, sans).root
         set((s) => ({ repertoires: s.repertoires.map((r) => (r.id === id ? touch(r, root) : r)) }))
         return lines.length
+      },
+
+      importGames: (id, games, options) => {
+        const before = get().repertoires
+        const rep = before.find((r) => r.id === id)
+        if (!rep) return null
+        const result = mergeGames(rep.root, rep.side, games, options)
+        try {
+          set({ repertoires: before.map((r) => (r.id === id ? touch(r, result.root) : r)) })
+        } catch {
+          // Saving throws when localStorage is full, after the state in memory has changed.
+          // Storage still holds the old state, so a second failure is harmless.
+          try {
+            set({ repertoires: before })
+          } catch {}
+          return null
+        }
+        return result
       },
 
       addMoveTo: (id, parentPath, san) => {
