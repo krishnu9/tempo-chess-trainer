@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  StickyNote,
   Target,
   Trash2,
   Upload,
@@ -18,7 +19,9 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { Board, type BoardMove } from '@/components/Board'
+import { ImportPgnDialog } from '@/components/ImportPgnDialog'
 import { MoveStats } from '@/components/MoveStats'
+import { NoteEditor } from '@/components/NoteEditor'
 import {
   Badge,
   Button,
@@ -35,7 +38,7 @@ import {
 import { compact, pct } from '@/lib/format'
 import { other, turn } from '@/lib/chess'
 import { identify } from '@/lib/openings'
-import { parsePgn, toPgn } from '@/lib/pgn'
+import { toPgn } from '@/lib/pgn'
 import { getStats, lookup, useStats } from '@/lib/stats'
 import { countMoves, countNodes, coverageGaps, getNode, myPositions, nodeCoverage, sanPath, type Gap } from '@/lib/tree'
 import type { TreeNode } from '@/lib/types'
@@ -47,6 +50,7 @@ function TreeRow({
   ply,
   number,
   san,
+  note,
   isMine,
   onSelect,
   onDelete,
@@ -56,6 +60,7 @@ function TreeRow({
   ply: number
   number: number
   san: string
+  note?: string
   isMine: boolean
   onSelect: () => void
   onDelete: () => void
@@ -79,6 +84,7 @@ function TreeRow({
       <button onClick={onSelect} className="flex flex-1 items-center gap-1.5 py-1 text-left">
         {isMine && <span className="h-1 w-1 rounded-full bg-brand" />}
         <span className={cx('font-mono', isMine ? 'font-semibold text-ink' : 'text-muted-foreground')}>{san}</span>
+        {note && <StickyNote size={11} className="shrink-0 text-muted-foreground" aria-label="Has a note" />}
       </button>
       <button
         className="invisible flex h-5 w-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger group-hover:visible"
@@ -124,6 +130,7 @@ function TreeBranch({
               ply={ply}
               number={number}
               san={child.san}
+              note={child.note}
               isMine={isMine}
               onSelect={() => onSelect(childPath)}
               onDelete={() => onDelete(childPath, child.san)}
@@ -149,9 +156,9 @@ export default function RepertoireDetail() {
   const router = useRouter()
   const repertoires = useStore((s) => s.repertoires)
   const addMoveTo = useStore((s) => s.addMoveTo)
-  const addLinesTo = useStore((s) => s.addLinesTo)
   const removeNodeAt = useStore((s) => s.removeNodeAt)
   const renameRepertoire = useStore((s) => s.renameRepertoire)
+  const setNoteAt = useStore((s) => s.setNoteAt)
   const draft = useStore((s) => s.draft)
   const { state: statsState, error: statsError, retry } = useStats()
 
@@ -164,10 +171,7 @@ export default function RepertoireDetail() {
   const [nameDraft, setNameDraft] = useState('')
   const [draftAdded, setDraftAdded] = useState<number | null>(null)
   const [importOpen, setImportOpen] = useState(false)
-  const [pgnText, setPgnText] = useState('')
-  const [importError, setImportError] = useState<string | null>(null)
   const [importNote, setImportNote] = useState<string | null>(null)
-  const pgnFile = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setPath([])
@@ -182,7 +186,7 @@ export default function RepertoireDetail() {
   const stats = node ? getStats(node.fen) : null
   const myTurn = rep && node ? turn(node.fen) === rep.side : false
   const covered = useMemo(() => new Set(node?.children.map((c) => c.uci) ?? []), [node])
-  const nodeCov = rep && node ? nodeCoverage(node, rep.side, (fen) => {
+  const nodeCov = rep && node ? nodeCoverage(rep.root, node, rep.side, (fen) => {
     const s = getStats(fen)
     return s ? { total: s.total, moves: s.moves.map((m) => ({ uci: m.uci, san: m.san, games: m.games })) } : null
   }) : null
@@ -239,24 +243,6 @@ export default function RepertoireDetail() {
     setPath([])
   }
 
-  const importGames = () => {
-    const { lines, skipped } = parsePgn(pgnText)
-    if (!lines.length) {
-      setImportError(
-        skipped
-          ? `${skipped} game${skipped === 1 ? '' : 's'} could not be read. Check the PGN.`
-          : 'No games found. Paste PGN movetext or choose a game file.',
-      )
-      return
-    }
-    addLinesTo(rep.id, lines)
-    setImportNote(`+${lines.length} game${lines.length === 1 ? '' : 's'}${skipped ? `, ${skipped} skipped` : ''}`)
-    setPgnText('')
-    setImportError(null)
-    setImportOpen(false)
-    setPath([])
-  }
-
   const exportPgn = () => {
     const pgn = toPgn(rep.root, rep.name)
     if (!pgn) return
@@ -297,13 +283,10 @@ export default function RepertoireDetail() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              setImportError(null)
-              setImportOpen(true)
-            }}
+            onClick={() => setImportOpen(true)}
           >
             <Upload size={13} />
-            Import PGN
+            Import
           </Button>
           <Button variant="outline" size="sm" onClick={exportPgn} disabled={!rep.root.children.length}>
             <Download size={13} />
@@ -372,6 +355,15 @@ export default function RepertoireDetail() {
               ))}
             </div>
           </div>
+          {node !== rep.root && (
+            <NoteEditor
+              key={`${rep.id}:${path.join(' ')}`}
+              san={node.san}
+              note={node.note ?? ''}
+              isMine={!myTurn}
+              onSave={(note) => setNoteAt(rep.id, path, note)}
+            />
+          )}
         </div>
 
         <Card className="order-3 flex max-h-[420px] flex-col overflow-hidden xl:order-2 xl:max-h-[calc(100vh-11rem)]">
@@ -490,7 +482,7 @@ export default function RepertoireDetail() {
 
           <Panel
             title="Coverage gaps"
-            subtitle="Popular opponent moves not in your tree"
+            subtitle="Popular opponent moves you have no reply to"
             bodyClassName="p-2"
           >
             {statsState === 'loading' ? (
@@ -571,60 +563,15 @@ export default function RepertoireDetail() {
         </div>
       </Modal>
 
-      <Modal
+      <ImportPgnDialog
+        rep={rep}
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title="Import PGN"
-        width="max-w-lg"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setImportOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={importGames} disabled={!pgnText.trim()}>
-              <Upload size={14} />
-              Import
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <p className="text-xs leading-5 text-muted-foreground">
-            Paste PGN movetext or pick a file. Tempo adds the mainline of each game to{' '}
-            <span className="font-medium text-ink">{rep.name}</span>. Variations are ignored.
-          </p>
-          <textarea
-            value={pgnText}
-            onChange={(e) => {
-              setPgnText(e.target.value)
-              setImportError(null)
-            }}
-            rows={7}
-            placeholder={'[Event "My game"]\n\n1. e4 e5 2. Nf3 Nc6'}
-            aria-label="PGN text"
-            className="w-full resize-y rounded-lg border border-line bg-panel px-3 py-2 font-mono text-[12px] text-ink outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-brand/60"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button variant="subtle" size="sm" onClick={() => pgnFile.current?.click()}>
-              Choose PGN file
-            </Button>
-            <input
-              ref={pgnFile}
-              type="file"
-              accept=".pgn,application/x-chess-pgn,text/plain"
-              className="hidden"
-              onChange={async (e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (!file) return
-                setPgnText(await file.text())
-                setImportError(null)
-              }}
-            />
-            {importError && <p className="text-[11px] text-danger">{importError}</p>}
-          </div>
-        </div>
-      </Modal>
+        onImported={(note) => {
+          setImportNote(note)
+          setPath([])
+        }}
+      />
 
       <Modal
         open={renameOpen}
@@ -686,7 +633,7 @@ export default function RepertoireDetail() {
       >
         <p className="text-sm text-muted-foreground">
           Delete <span className="font-mono font-medium text-ink">{deleteTarget?.san}</span> and every move after it?
-          The branch is removed from this repertoire.
+          The branch and its review progress are removed from this repertoire.
         </p>
       </Modal>
     </div>

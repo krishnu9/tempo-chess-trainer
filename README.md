@@ -9,8 +9,9 @@ workflows in one local-first dashboard:
    opponent's most popular replies with Lichess game shares, so you can cover
    the moves you actually face.
 
-Everything runs in the browser. There is no account or database. The only runtime
-requests go to Lichess and Chess.com, and only when you load your own games.
+Everything runs in the browser. There is no account, database, or API of its own.
+The only outside requests go to Lichess and Chess.com, when you load your own games
+or import a Lichess study by link.
 Next.js only serves the shell; all study data stays in `localStorage`.
 
 ## Quick start
@@ -40,15 +41,20 @@ Oxlint.
   streak, 30-day review activity, coverage per side, weak positions.
 - **Repertoire builder** — board plus move tree plus popularity panel.
   - Click a popular move to add it, or play any legal move on the board.
-  - Weighted coverage shows the share of opponent games you have answered.
+  - Weighted coverage shows the share of opponent games you have a reply to.
   - **Coverage gaps** lists the heaviest popular replies you do not answer yet.
   - **Draft popular lines** extends the tree to 85% coverage, 8 plies deep.
-  - **PGN import and export** — paste or pick a PGN; each mainline is added.
+  - **PGN and Lichess study import** — paste a PGN, pick a file, or enter a
+    study link. Every variation is added, comments become notes, and a check
+    step lists what will be added or skipped first.
+  - **PGN export** — one game per line.
+  - **Notes on moves** — say why you play a move. The note is kept in backups
+    and exported as a PGN comment.
 - **Opening library** — 3,800+ ECO lines with search, ECO filters, a move
   browser, import into a repertoire, and line drills as either colour.
 - **Trainer** — review due cards, drill your weak cards, play out a weighted
-  random line, or drill one line. Misses show the expected arrow, then repeat
-  in 10 minutes.
+  random line, or drill one line. Misses show the expected arrow and
+  your note on the move, then repeat in 10 minutes.
 - **My games** — load your latest games from Lichess or Chess.com by username.
   - **You left** groups games where you played another move than prepared, with
     a drill for each line.
@@ -57,7 +63,7 @@ Oxlint.
 - **Progress** — accuracy by opening, 12-week heatmap, settings, JSON backup.
 - **Dark and light themes**, keyboard shortcuts, and mobile layouts.
 
-Keyboard in a session: `Space` shows the hint, `Enter` advances after a correct
+Keyboard in a session: `Space` shows the hint (it counts as a miss), `Enter` advances after a correct
 move.
 
 ## Repertoire model
@@ -65,8 +71,9 @@ move.
 A repertoire is a tree of positions. A node on **your** turn with at least one
 child is a review card. Cards are keyed by repertoire plus board position, so
 transpositions share one schedule. The scheduler is simplified SM-2: a correct
-answer grows the interval by the card's ease, a miss resets the interval and
-lowers the ease.
+answer to a due card grows the interval by the card's ease, a miss resets the
+interval and lowers the ease. A correct answer before the due date is practice
+and leaves the schedule unchanged.
 
 All state lives in `localStorage` under `tempo-state`, versioned with
 `schemaVersion` and stable IDs so a sync layer can be added later. Use the
@@ -138,5 +145,7 @@ metadata only, because study data lives in `localStorage`.
   your own opponents.
 - "Draft popular lines" picks popular moves, not engine-best moves.
 - `localStorage` is small (about 5 MB). Export a backup for large repertoires.
-- PGN import reads mainlines only. Variations are ignored.
+- Import skips games from a custom start position and other chess variants. Your
+  own moves marked `?` or `??` are left out with their continuations.
+- Only public or unlisted Lichess studies load by link. Export a private one as PGN.
 - No cloud sync, engine analysis, or accounts yet.
