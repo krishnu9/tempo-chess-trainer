@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { createSeed } from '../data/seed'
 import { uid } from '../lib/format'
-import { cardKey, gradeCard, newCard } from '../lib/srs'
+import { cardKey, newCard, pruneCards, reviewCard } from '../lib/srs'
 import { getStats } from '../lib/stats'
 import type { AppState, Attempt, Card, Repertoire, Settings, Side, TreeNode } from '../lib/types'
 import { addLine, addMove, coverage, countNodes, draftFromPopular, removeAt } from '../lib/tree'
@@ -162,9 +162,10 @@ export const useStore = create<Store>()(
       removeNodeAt: (id, path) => {
         const rep = get().repertoires.find((r) => r.id === id)
         if (!rep || !path.length) return
-        set((s) => ({
-          repertoires: s.repertoires.map((r) => (r.id === id ? touch(r, removeAt(r.root, path)) : r)),
-        }))
+        set((s) => {
+          const repertoires = s.repertoires.map((r) => (r.id === id ? touch(r, removeAt(r.root, path)) : r))
+          return { repertoires, cards: pruneCards(s.cards, repertoires) }
+        })
       },
 
       draft: (id) => {
@@ -185,7 +186,7 @@ export const useStore = create<Store>()(
           let cards = s.cards
           if (grade && repId) {
             const base = s.cards[key] ?? newCard(repId, position)
-            cards = { ...s.cards, [key]: gradeCard(base, correct) }
+            cards = { ...s.cards, [key]: reviewCard(base, correct) }
           }
           const attempt: Attempt = { ts: Date.now(), repId, epd: position, name, correct, ms }
           const attempts = [...s.attempts, attempt].slice(-5000)
@@ -205,13 +206,10 @@ export const useStore = create<Store>()(
       importData: (text) => {
         const parsed = JSON.parse(text) as Partial<Data>
         validateImport(parsed)
-        const ids = new Set(parsed.repertoires.map((r) => r.id))
-        const cards = Object.fromEntries(
-          Object.entries(parsed.cards).filter(([, c]) => ids.has((c as Card).repId)),
-        )
+        const cards = pruneCards(parsed.cards, parsed.repertoires)
         set((s) => ({
           repertoires: parsed.repertoires as Repertoire[],
-          cards: cards as Record<string, Card>,
+          cards,
           attempts: (parsed.attempts as Attempt[]).slice(-5000),
           settings: { ...s.settings, ...(parsed.settings ?? {}), seeded: false },
         }))
@@ -225,6 +223,11 @@ export const useStore = create<Store>()(
     {
       name: STORAGE_KEY,
       version: 1,
+      // Older versions kept the cards of deleted moves, so drop them on load.
+      merge: (persisted, current) => {
+        const state = { ...current, ...(persisted as Partial<Data> | undefined) }
+        return { ...state, cards: pruneCards(state.cards, state.repertoires) }
+      },
       partialize: (s) => ({
         schemaVersion: s.schemaVersion,
         settings: s.settings,

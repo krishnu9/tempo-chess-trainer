@@ -20,7 +20,7 @@ import { Badge, Button, Card, Panel, Progress, Ring, Select, SelectContent, Sele
 import { accuracy, dueCount, streakDays } from '@/lib/analytics'
 import { playUci, START_FEN, turn } from '@/lib/chess'
 import { compact, pct, seconds } from '@/lib/format'
-import { DAY } from '@/lib/srs'
+import { DAY, isDue } from '@/lib/srs'
 import { lookup, useStats } from '@/lib/stats'
 import { buildLineTasks, buildPlayoutTasks, buildReviewTasks, buildWeakTasks, type Task } from '@/lib/trainer'
 import type { Repertoire, Side } from '@/lib/types'
@@ -62,6 +62,7 @@ function Train() {
   const [attempted, setAttempted] = useState(false)
   const [wrong, setWrong] = useState<string | null>(null)
   const [hint, setHint] = useState(false)
+  const [practiceOnly, setPracticeOnly] = useState(false)
   const [lineLabel, setLineLabel] = useState<string | null>(null)
   const [lineMode, setLineMode] = useState(false)
   const [startedAt, setStartedAt] = useState(Date.now())
@@ -98,6 +99,7 @@ function Train() {
     setAttempted(false)
     setWrong(null)
     setHint(false)
+    setPracticeOnly(false)
     lock.current = false
     t0.current = performance.now()
   }
@@ -145,6 +147,7 @@ function Train() {
 
   const record = (ok: boolean) => {
     if (!current) return
+    if (lineMode || (ok && !isDue(cards[current.key], Date.now()))) setPracticeOnly(true)
     const ms = Math.round(performance.now() - t0.current)
     recordResult({
       repId: current.repId,
@@ -186,8 +189,13 @@ function Train() {
   }
 
   const showHint = () => {
-    if (!current || solved) return
+    if (!current || solved || hint) return
     setHint(true)
+    // The hint shows the answer, so the position counts as missed.
+    if (!attempted) {
+      setAttempted(true)
+      record(false)
+    }
   }
 
   useEffect(() => {
@@ -212,7 +220,7 @@ function Train() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase, solved, index, tasks])
+  }, [phase, solved, index, tasks, hint, attempted])
 
   const arrows = useMemo(() => {
     if (!current || solved) return []
@@ -359,7 +367,11 @@ function Train() {
                   <div>
                     <p className="text-sm font-semibold">Correct</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      {attempted ? 'Recovered after a miss. This card is scheduled soon.' : 'Added to your schedule.'}
+                      {practiceOnly
+                        ? 'Practice only. Your schedule is unchanged.'
+                        : attempted
+                          ? `${hint ? 'Hints count as a miss.' : 'Recovered after a miss.'} This card is scheduled soon.`
+                          : 'Added to your schedule.'}
                     </p>
                   </div>
                   <Button variant="primary" size="sm" className="ml-auto" onClick={advance}>
@@ -423,7 +435,7 @@ function Train() {
               <div className="mt-3 border-t border-line pt-3 text-[11px] leading-5 text-muted-foreground">
                 {hint && !solved && (
                   <p className="flex items-center gap-1.5 text-warn">
-                    <Eye size={12} /> Hint shown. Make the move.
+                    <Eye size={12} /> Hint shown. This counts as a miss.
                   </p>
                 )}
                 {!hint && !solved && (

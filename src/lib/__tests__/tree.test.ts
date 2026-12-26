@@ -9,6 +9,7 @@ import {
   emptyRoot,
   getNode,
   myPositions,
+  nodeCoverage,
   removeAt,
   sanPath,
 } from '../tree'
@@ -102,5 +103,39 @@ describe('repertoire tree', () => {
     const drafted = draftFromPopular(root, 'white', lookup, 0.85, 8)
     expect(drafted.children.map((c) => c.san)).toEqual(['e4'])
     expect(countNodes(drafted)).toBe(2)
+  })
+
+  it('counts an opponent move only once it has a reply, including by transposition', () => {
+    const black = (fen: string) => fen.split(' ')[1] === 'b'
+    const lookup = (fen: string) =>
+      black(fen) && fen.split(' ')[0].includes('4P3')
+        ? {
+            total: 100,
+            moves: [
+              { uci: 'e7e5', san: 'e5', games: 60 },
+              { uci: 'c7c5', san: 'c5', games: 40 },
+            ],
+          }
+        : null
+    const { root } = addLine(addLine(emptyRoot(), ['e4', 'e5', 'Nf3']).root, ['e4', 'c5'])
+    expect(coverage(root, 'white', lookup).covered).toBe(60)
+    expect(nodeCoverage(root, root.children[0], 'white', lookup)?.covered).toBe(60)
+    expect(coverageGaps(root, 'white', lookup).map((g) => g.san)).toEqual(['c5'])
+
+    const replied = addLine(root, ['e4', 'c5', 'Nf3']).root
+    expect(coverage(replied, 'white', lookup).covered).toBe(100)
+    expect(coverageGaps(replied, 'white', lookup)).toEqual([])
+
+    const nf3 = (fen: string) =>
+      black(fen) && fen.startsWith('rnbqkbnr/pppppppp/8/8/8/5N2')
+        ? { total: 10, moves: [{ uci: 'd7d5', san: 'd5', games: 10 }] }
+        : null
+    const viaD4 = addLine(addLine(emptyRoot(), ['d4', 'd5', 'Nf3', 'Nf6', 'c4']).root, ['Nf3', 'd5', 'd4', 'Nf6']).root
+    expect(coverage(viaD4, 'white', nf3).covered).toBe(10)
+    const nf6 = (fen: string) =>
+      black(fen) && fen.startsWith('rnbqkbnr/ppp1pppp/8/3p4/3P4/5N2')
+        ? { total: 10, moves: [{ uci: 'g8f6', san: 'Nf6', games: 10 }] }
+        : null
+    expect(coverage(viaD4, 'white', nf6)).toMatchObject({ covered: 20, total: 20 })
   })
 })
