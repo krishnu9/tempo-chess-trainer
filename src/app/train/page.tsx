@@ -9,6 +9,7 @@ import {
   Flame,
   Play,
   RotateCcw,
+  StickyNote,
   Target,
   X,
 } from 'lucide-react'
@@ -20,7 +21,8 @@ import { Badge, Button, Card, Panel, Progress, Ring, Select, SelectContent, Sele
 import { accuracy, dueCount, streakDays } from '@/lib/analytics'
 import { playUci, START_FEN, turn } from '@/lib/chess'
 import { compact, pct, seconds } from '@/lib/format'
-import { DAY } from '@/lib/srs'
+import { notesFor, type MoveNote } from '@/lib/notes'
+import { DAY, isDue } from '@/lib/srs'
 import { lookup, useStats } from '@/lib/stats'
 import { buildLineTasks, buildPlayoutTasks, buildReviewTasks, buildWeakTasks, type Task } from '@/lib/trainer'
 import type { Repertoire, Side } from '@/lib/types'
@@ -62,6 +64,7 @@ function Train() {
   const [attempted, setAttempted] = useState(false)
   const [wrong, setWrong] = useState<string | null>(null)
   const [hint, setHint] = useState(false)
+  const [practiceOnly, setPracticeOnly] = useState(false)
   const [lineLabel, setLineLabel] = useState<string | null>(null)
   const [lineMode, setLineMode] = useState(false)
   const [startedAt, setStartedAt] = useState(Date.now())
@@ -76,6 +79,13 @@ function Train() {
   const rep = task ? repertoires.find((r) => r.id === task.repId) : undefined
   const lastUci = task && task.path.length ? task.path[task.path.length - 1] : null
   const lineSans = rep && task ? sanPath(rep.root, task.path) : []
+
+  const missNotes = useMemo(
+    () => (rep && task && attempted ? notesFor(rep.root, task.fen, task.expected.map((e) => e.uci)) : []),
+    [rep, task, attempted],
+  )
+  // Leave time to read the note. The next card waits for the button or Enter.
+  const holdForNote = missNotes.length > 0
 
   const start = (list: Task[], label?: string) => {
     if (!list.length) {
@@ -98,6 +108,7 @@ function Train() {
     setAttempted(false)
     setWrong(null)
     setHint(false)
+    setPracticeOnly(false)
     lock.current = false
     t0.current = performance.now()
   }
@@ -145,6 +156,7 @@ function Train() {
 
   const record = (ok: boolean) => {
     if (!current) return
+    if (lineMode || (ok && !isDue(cards[current.key], Date.now()))) setPracticeOnly(true)
     const ms = Math.round(performance.now() - t0.current)
     recordResult({
       repId: current.repId,
@@ -186,16 +198,21 @@ function Train() {
   }
 
   const showHint = () => {
-    if (!current || solved) return
+    if (!current || solved || hint) return
     setHint(true)
+    // The hint shows the answer, so the position counts as missed.
+    if (!attempted) {
+      setAttempted(true)
+      record(false)
+    }
   }
 
   useEffect(() => {
-    if (!solved) return
+    if (!solved || holdForNote) return
     const id = setTimeout(advance, 900)
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [solved, index])
+  }, [solved, index, holdForNote])
 
   useEffect(() => {
     if (phase !== 'session') return
@@ -212,7 +229,7 @@ function Train() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase, solved, index, tasks])
+  }, [phase, solved, index, tasks, hint, attempted])
 
   const arrows = useMemo(() => {
     if (!current || solved) return []
@@ -359,7 +376,11 @@ function Train() {
                   <div>
                     <p className="text-sm font-semibold">Correct</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      {attempted ? 'Recovered after a miss. This card is scheduled soon.' : 'Added to your schedule.'}
+                      {practiceOnly
+                        ? 'Practice only. Your schedule is unchanged.'
+                        : attempted
+                          ? `${hint ? 'Hints count as a miss.' : 'Recovered after a miss.'} This card is scheduled soon.`
+                          : 'Added to your schedule.'}
                     </p>
                   </div>
                   <Button variant="primary" size="sm" className="ml-auto" onClick={advance}>
@@ -395,6 +416,7 @@ function Train() {
                   </p>
                 </div>
               )}
+              <MissNotes notes={missNotes} />
             </Card>
 
             <Panel title="Session" subtitle={`${sessionCorrect} correct of ${results.length} graded`}>
@@ -423,7 +445,7 @@ function Train() {
               <div className="mt-3 border-t border-line pt-3 text-[11px] leading-5 text-muted-foreground">
                 {hint && !solved && (
                   <p className="flex items-center gap-1.5 text-warn">
-                    <Eye size={12} /> Hint shown. Make the move.
+                    <Eye size={12} /> Hint shown. This counts as a miss.
                   </p>
                 )}
                 {!hint && !solved && (
@@ -431,7 +453,11 @@ function Train() {
                     <CircleHelp size={12} /> Wrong moves show the expected arrow.
                   </p>
                 )}
-                {solved && <p className="text-brand">Advancing automatically…</p>}
+                {solved && (
+                  <p className="text-brand">
+                    {holdForNote ? 'Press Enter or Next when you have read the note.' : 'Advancing automatically…'}
+                  </p>
+                )}
               </div>
             </Panel>
 
@@ -596,6 +622,22 @@ function Train() {
           </div>
         </Panel>
       </div>
+    </div>
+  )
+}
+
+function MissNotes({ notes }: { notes: MoveNote[] }) {
+  if (!notes.length) return null
+  return (
+    <div className="mt-3 max-h-60 space-y-2 overflow-y-auto border-t border-line pt-3">
+      {notes.map(({ uci, san, note }) => (
+        <div key={`${uci}:${note}`} className="flex items-start gap-2 text-xs leading-5">
+          <StickyNote size={13} className="mt-1 shrink-0 text-muted-foreground" />
+          <p className="min-w-0 whitespace-pre-wrap break-words">
+            <span className="font-mono font-medium">{san}</span> {note}
+          </p>
+        </div>
+      ))}
     </div>
   )
 }

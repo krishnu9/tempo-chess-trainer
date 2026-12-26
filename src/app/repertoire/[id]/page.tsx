@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  StickyNote,
   Target,
   Trash2,
   Upload,
@@ -20,6 +21,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { Board, type BoardMove } from '@/components/Board'
 import { ImportPgnDialog } from '@/components/ImportPgnDialog'
 import { MoveStats } from '@/components/MoveStats'
+import { NoteEditor } from '@/components/NoteEditor'
 import {
   Badge,
   Button,
@@ -48,6 +50,7 @@ function TreeRow({
   ply,
   number,
   san,
+  note,
   isMine,
   onSelect,
   onDelete,
@@ -57,6 +60,7 @@ function TreeRow({
   ply: number
   number: number
   san: string
+  note?: string
   isMine: boolean
   onSelect: () => void
   onDelete: () => void
@@ -80,6 +84,7 @@ function TreeRow({
       <button onClick={onSelect} className="flex flex-1 items-center gap-1.5 py-1 text-left">
         {isMine && <span className="h-1 w-1 rounded-full bg-brand" />}
         <span className={cx('font-mono', isMine ? 'font-semibold text-ink' : 'text-muted-foreground')}>{san}</span>
+        {note && <StickyNote size={11} className="shrink-0 text-muted-foreground" aria-label="Has a note" />}
       </button>
       <button
         className="invisible flex h-5 w-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger group-hover:visible"
@@ -125,6 +130,7 @@ function TreeBranch({
               ply={ply}
               number={number}
               san={child.san}
+              note={child.note}
               isMine={isMine}
               onSelect={() => onSelect(childPath)}
               onDelete={() => onDelete(childPath, child.san)}
@@ -152,6 +158,7 @@ export default function RepertoireDetail() {
   const addMoveTo = useStore((s) => s.addMoveTo)
   const removeNodeAt = useStore((s) => s.removeNodeAt)
   const renameRepertoire = useStore((s) => s.renameRepertoire)
+  const setNoteAt = useStore((s) => s.setNoteAt)
   const draft = useStore((s) => s.draft)
   const { state: statsState, error: statsError, retry } = useStats()
 
@@ -179,7 +186,7 @@ export default function RepertoireDetail() {
   const stats = node ? getStats(node.fen) : null
   const myTurn = rep && node ? turn(node.fen) === rep.side : false
   const covered = useMemo(() => new Set(node?.children.map((c) => c.uci) ?? []), [node])
-  const nodeCov = rep && node ? nodeCoverage(node, rep.side, (fen) => {
+  const nodeCov = rep && node ? nodeCoverage(rep.root, node, rep.side, (fen) => {
     const s = getStats(fen)
     return s ? { total: s.total, moves: s.moves.map((m) => ({ uci: m.uci, san: m.san, games: m.games })) } : null
   }) : null
@@ -348,6 +355,15 @@ export default function RepertoireDetail() {
               ))}
             </div>
           </div>
+          {node !== rep.root && (
+            <NoteEditor
+              key={`${rep.id}:${path.join(' ')}`}
+              san={node.san}
+              note={node.note ?? ''}
+              isMine={!myTurn}
+              onSave={(note) => setNoteAt(rep.id, path, note)}
+            />
+          )}
         </div>
 
         <Card className="order-3 flex max-h-[420px] flex-col overflow-hidden xl:order-2 xl:max-h-[calc(100vh-11rem)]">
@@ -466,7 +482,7 @@ export default function RepertoireDetail() {
 
           <Panel
             title="Coverage gaps"
-            subtitle="Popular opponent moves not in your tree"
+            subtitle="Popular opponent moves you have no reply to"
             bodyClassName="p-2"
           >
             {statsState === 'loading' ? (
@@ -617,7 +633,7 @@ export default function RepertoireDetail() {
       >
         <p className="text-sm text-muted-foreground">
           Delete <span className="font-mono font-medium text-ink">{deleteTarget?.san}</span> and every move after it?
-          The branch is removed from this repertoire.
+          The branch and its review progress are removed from this repertoire.
         </p>
       </Modal>
     </div>
