@@ -41,6 +41,7 @@ type Store = Data & {
   addMoveTo: (id: string, parentPath: string[], san: string) => string[] | null
   removeNodeAt: (id: string, path: string[]) => void
   draft: (id: string) => number
+  setRoot: (id: string, root: TreeNode) => void
   recordResult: (result: Result) => void
   resetDemo: () => void
   importData: (text: string) => void
@@ -178,6 +179,9 @@ export const useStore = create<Store>()(
         set((s) => ({ repertoires: s.repertoires.map((r) => (r.id === id ? touch(r, root) : r)) }))
         return countNodes(root) - before
       },
+
+      setRoot: (id, root) =>
+        set((s) => ({ repertoires: s.repertoires.map((r) => (r.id === id ? touch(r, root) : r)) })),
 
       recordResult: ({ repId, epd: position, correct, ms, name, grade }) =>
         set((s) => {

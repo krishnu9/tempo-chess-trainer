@@ -42,6 +42,10 @@ Oxlint.
   - Weighted coverage shows the share of opponent games you have answered.
   - **Coverage gaps** lists the heaviest popular replies you do not answer yet.
   - **Draft popular lines** extends the tree to 85% coverage, 8 plies deep.
+    Stockfish checks each reply it picks for you, and a popular but weak move is
+    swapped for a sounder one.
+  - **Stockfish panel** — evaluate the current position, or check every move you
+    have prepared and replace the weak ones.
   - **PGN import and export** — paste or pick a PGN; each mainline is added.
 - **Opening library** — 3,800+ ECO lines with search, ECO filters, a move
   browser, import into a repertoire, and line drills as either colour.
@@ -89,12 +93,26 @@ and 13,175 positions.
 The Lichess opening explorer API is **not** used. It now answers 401 to
 third-party clients, so the snapshot keeps the app offline and deterministic.
 
+## Stockfish
+
+`public/engine/` holds the single-threaded lite build of
+[Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2 (1.8 MB). It runs in
+web workers, needs no special headers, and loads only when you use it.
+
+A move counts as weak when it gives up 5 or more points of win chance compared
+with the best move, the Lichess cut-off for an inaccuracy. That is about half a
+pawn in an even position. Every weak move is confirmed by a deeper search.
+
+Stockfish is licensed under the GPL v3. The licence text and the source link are
+in the same folder, and must stay with the engine files if you redistribute them.
+
 ## Project map
 
 ```
 scripts/build-openings.mjs        TSV to JSON for the opening library
 scripts/build-opening-stats.mjs   popularity data pipeline
 public/opening-stats.json.gz      bundled popularity snapshot
+public/engine/                    Stockfish.js build and its licence
 src/app/                          routes: dashboard, builder, library, trainer, progress
 src/components/                   shell, board, move stats, kit, shadcn ui components
 src/data/openings/*.tsv           ECO names and lines (lichess-org/chess-openings)
@@ -117,7 +135,8 @@ metadata only, because study data lives in `localStorage`.
 
 - The snapshot is a 2025 Lichess sample. It does not reflect the current meta or
   your own opponents.
-- "Draft popular lines" picks popular moves, not engine-best moves.
+- The Stockfish check is a short search with a small network. It catches moves
+  that lose material or a clear advantage, not fine points of theory.
 - `localStorage` is small (about 5 MB). Export a backup for large repertoires.
 - PGN import reads mainlines only. Variations are ignored.
-- No cloud sync, engine analysis, or accounts yet.
+- No cloud sync or accounts yet.
