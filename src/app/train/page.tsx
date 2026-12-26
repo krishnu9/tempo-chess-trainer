@@ -9,6 +9,7 @@ import {
   Flame,
   Play,
   RotateCcw,
+  StickyNote,
   Target,
   X,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ import { Badge, Button, Card, Panel, Progress, Ring, Select, SelectContent, Sele
 import { accuracy, dueCount, streakDays } from '@/lib/analytics'
 import { playUci, START_FEN, turn } from '@/lib/chess'
 import { compact, pct, seconds } from '@/lib/format'
+import { notesFor, type MoveNote } from '@/lib/notes'
 import { DAY, isDue } from '@/lib/srs'
 import { lookup, useStats } from '@/lib/stats'
 import { buildLineTasks, buildPlayoutTasks, buildReviewTasks, buildWeakTasks, type Task } from '@/lib/trainer'
@@ -77,6 +79,13 @@ function Train() {
   const rep = task ? repertoires.find((r) => r.id === task.repId) : undefined
   const lastUci = task && task.path.length ? task.path[task.path.length - 1] : null
   const lineSans = rep && task ? sanPath(rep.root, task.path) : []
+
+  const missNotes = useMemo(
+    () => (rep && task && attempted ? notesFor(rep.root, task.fen, task.expected.map((e) => e.uci)) : []),
+    [rep, task, attempted],
+  )
+  // Leave time to read the note. The next card waits for the button or Enter.
+  const holdForNote = missNotes.length > 0
 
   const start = (list: Task[], label?: string) => {
     if (!list.length) {
@@ -199,11 +208,11 @@ function Train() {
   }
 
   useEffect(() => {
-    if (!solved) return
+    if (!solved || holdForNote) return
     const id = setTimeout(advance, 900)
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [solved, index])
+  }, [solved, index, holdForNote])
 
   useEffect(() => {
     if (phase !== 'session') return
@@ -407,6 +416,7 @@ function Train() {
                   </p>
                 </div>
               )}
+              <MissNotes notes={missNotes} />
             </Card>
 
             <Panel title="Session" subtitle={`${sessionCorrect} correct of ${results.length} graded`}>
@@ -443,7 +453,11 @@ function Train() {
                     <CircleHelp size={12} /> Wrong moves show the expected arrow.
                   </p>
                 )}
-                {solved && <p className="text-brand">Advancing automatically…</p>}
+                {solved && (
+                  <p className="text-brand">
+                    {holdForNote ? 'Press Enter or Next when you have read the note.' : 'Advancing automatically…'}
+                  </p>
+                )}
               </div>
             </Panel>
 
@@ -608,6 +622,22 @@ function Train() {
           </div>
         </Panel>
       </div>
+    </div>
+  )
+}
+
+function MissNotes({ notes }: { notes: MoveNote[] }) {
+  if (!notes.length) return null
+  return (
+    <div className="mt-3 max-h-60 space-y-2 overflow-y-auto border-t border-line pt-3">
+      {notes.map(({ uci, san, note }) => (
+        <div key={`${uci}:${note}`} className="flex items-start gap-2 text-xs leading-5">
+          <StickyNote size={13} className="mt-1 shrink-0 text-muted-foreground" />
+          <p className="min-w-0 whitespace-pre-wrap break-words">
+            <span className="font-mono font-medium">{san}</span> {note}
+          </p>
+        </div>
+      ))}
     </div>
   )
 }
