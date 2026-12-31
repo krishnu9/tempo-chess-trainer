@@ -17,11 +17,20 @@ export type PlayedGame = {
   opponent: string
   opponentRating?: number
   outcome: Outcome
-  /** Opening moves only, cut at MAX_PLIES to keep localStorage small. */
   sans: string[]
+  /** False or missing on games saved by older versions, which kept 40 plies only. */
+  full?: boolean
 }
 
+/** How far into a game the comparison with your repertoire looks. */
 export const MAX_PLIES = 40
+
+/** Which speeds each filter keeps. */
+export const SPEEDS = {
+  all: { label: 'All time controls', keep: () => true },
+  blitz: { label: 'Blitz and slower', keep: (g: PlayedGame) => g.speed !== 'bullet' },
+  rapid: { label: 'Rapid and slower', keep: (g: PlayedGame) => g.speed !== 'bullet' && g.speed !== 'blitz' },
+}
 
 /** A place where the same thing happened in one or more games. */
 export type Finding = {

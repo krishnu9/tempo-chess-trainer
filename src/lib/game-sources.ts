@@ -1,5 +1,5 @@
 import { parseSans } from './chess'
-import { MAX_PLIES, type Outcome, type PlayedGame, type Site, type Speed } from './games'
+import type { Outcome, PlayedGame, Site, Speed } from './games'
 import type { Side } from './types'
 
 export const SITE_NAMES: Record<Site, string> = { lichess: 'Lichess', chesscom: 'Chess.com' }
@@ -58,7 +58,8 @@ export function readLichessGame(game: LichessGame, username: string): PlayedGame
     opponent: rival.user?.name ?? (rival.aiLevel ? `Stockfish level ${rival.aiLevel}` : 'Anonymous'),
     opponentRating: rival.rating,
     outcome: !game.winner ? 'draw' : game.winner === side ? 'win' : 'loss',
-    sans: game.moves.split(' ').slice(0, MAX_PLIES),
+    sans: game.moves.split(' '),
+    full: true,
   }
 }
 
@@ -68,7 +69,7 @@ export function readChesscomGame(game: ChesscomGame, username: string): PlayedGa
   const side: Side | null =
     game.white.username.toLowerCase() === id ? 'white' : game.black.username.toLowerCase() === id ? 'black' : null
   if (!side) return null
-  const sans = parseSans(game.pgn.replace(/^\[.*\]\s*$/gm, '')).slice(0, MAX_PLIES)
+  const sans = parseSans(game.pgn.replace(/^\[.*\]\s*$/gm, ''))
   if (!sans.length) return null
   const rival = game[side === 'white' ? 'black' : 'white']
   const outcome: Outcome = game[side].result === 'win' ? 'win' : rival.result === 'win' ? 'loss' : 'draw'
@@ -83,6 +84,7 @@ export function readChesscomGame(game: ChesscomGame, username: string): PlayedGa
     opponentRating: rival.rating,
     outcome,
     sans,
+    full: true,
   }
 }
 

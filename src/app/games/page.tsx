@@ -17,13 +17,15 @@ import {
   SelectTrigger,
   SelectValue,
   Tabs,
+  TabsContent,
   TabsList,
   TabsTrigger,
   cx,
 } from '@/components/kit'
+import { GameReview } from '@/components/GameReview'
 import { MoveStats } from '@/components/MoveStats'
 import { SITE_NAMES, fetchGames } from '@/lib/game-sources'
-import { findDeviations, score, type Finding, type PlayedGame, type Site } from '@/lib/games'
+import { SPEEDS, findDeviations, score, type Finding, type Site } from '@/lib/games'
 import { dateShort, pct, timeAgo } from '@/lib/format'
 import { identify } from '@/lib/openings'
 import { getStats, useStats } from '@/lib/stats'
@@ -39,13 +41,6 @@ const KINDS: Record<Finding['kind'], { tab: string; empty: string }> = {
   mistake: { tab: 'You left', empty: 'You played your prepared move every time you had one.' },
   gap: { tab: 'No answer', empty: 'Every opponent move inside your lines has an answer.' },
   end: { tab: 'Past your lines', empty: 'None of your games went past the end of a line.' },
-}
-
-/** Which speeds each filter keeps. */
-const SPEEDS = {
-  all: { label: 'All time controls', keep: () => true },
-  blitz: { label: 'Blitz and slower', keep: (g: PlayedGame) => g.speed !== 'bullet' },
-  rapid: { label: 'Rapid and slower', keep: (g: PlayedGame) => g.speed !== 'bullet' && g.speed !== 'blitz' },
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -339,6 +334,7 @@ export default function GamesPage() {
   const repertoires = useStore((s) => s.repertoires)
   const addMoveTo = useStore((s) => s.addMoveTo)
   const removeNodeAt = useStore((s) => s.removeNodeAt)
+  const [view, setView] = useState('review')
   const [speed, setSpeed] = useState<keyof typeof SPEEDS>('all')
   const [kind, setKind] = useState<Finding['kind']>('mistake')
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -386,7 +382,7 @@ export default function GamesPage() {
       <div>
         <h2 className="text-[22px] font-semibold tracking-tight">My games</h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          See where your own games left your repertoire, then drill the line or add the missing answer.
+          Find the mistakes and missed chances in your own games, and see where you left your repertoire.
         </p>
       </div>
 
@@ -405,128 +401,137 @@ export default function GamesPage() {
           />
         </Card>
       ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              { label: 'Games checked', value: String(report.checked), sub: `${report.stayed} stayed in your lines` },
-              { label: 'Prepared depth', value: report.averageDepth.toFixed(1), sub: 'of your moves per game' },
-              { label: 'You left', value: share(gamesOf('mistake')), sub: 'played another move than prepared' },
-              { label: 'No answer', value: share(gamesOf('gap')), sub: 'met a move you had no reply to' },
-            ].map((kpi) => (
-              <Card key={kpi.label} className="p-4">
-                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{kpi.label}</p>
-                <p className="mt-2 text-2xl font-semibold tabular">{kpi.value}</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">{kpi.sub}</p>
-              </Card>
-            ))}
-          </div>
+        <Tabs value={view} onValueChange={setView} className="gap-5">
+          <TabsList className="self-start">
+            <TabsTrigger value="review">Whole games</TabsTrigger>
+            <TabsTrigger value="openings">Openings</TabsTrigger>
+          </TabsList>
+          <TabsContent value="review">
+            <GameReview games={games} />
+          </TabsContent>
+          <TabsContent value="openings" className="space-y-5">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {[
+                { label: 'Games checked', value: String(report.checked), sub: `${report.stayed} stayed in your lines` },
+                { label: 'Prepared depth', value: report.averageDepth.toFixed(1), sub: 'of your moves per game' },
+                { label: 'You left', value: share(gamesOf('mistake')), sub: 'played another move than prepared' },
+                { label: 'No answer', value: share(gamesOf('gap')), sub: 'met a move you had no reply to' },
+              ].map((kpi) => (
+                <Card key={kpi.label} className="p-4">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{kpi.label}</p>
+                  <p className="mt-2 text-2xl font-semibold tabular">{kpi.value}</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{kpi.sub}</p>
+                </Card>
+              ))}
+            </div>
 
-          {missing.length > 0 && (
-            <p className="rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs">
-              {missing.map((side) => `${plural(report.noRepertoire[side], 'game')} as ${side === 'white' ? 'White' : 'Black'}`).join(' and ')}{' '}
-              not checked, because you have no repertoire for that side yet.{' '}
-              <Link href="/repertoire" className="underline">
-                Create one
-              </Link>
-            </p>
-          )}
-
-          {added && addedRep && (
-            <div
-              role="status"
-              className="flex flex-wrap items-center gap-2 rounded-lg border border-brand/30 bg-brand-soft/50 px-3 py-2 text-xs"
-            >
-              <Check size={14} className="text-brand" />
-              <span>
-                Added <span className="font-mono font-medium">{added.san}</span> to {addedRep.name}.
-              </span>
-              <span className="ml-auto flex gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    if (getNode(addedRep.root, added.undoPath)) removeNodeAt(added.repId, added.undoPath)
-                    setAdded(null)
-                  }}
-                >
-                  <Undo2 size={13} /> Undo
-                </Button>
-                <Link href={added.drill}>
-                  <Button variant="outline" size="sm">
-                    <Target size={13} /> Drill it
-                  </Button>
+            {missing.length > 0 && (
+              <p className="rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs">
+                {missing.map((side) => `${plural(report.noRepertoire[side], 'game')} as ${side === 'white' ? 'White' : 'Black'}`).join(' and ')}{' '}
+                not checked, because you have no repertoire for that side yet.{' '}
+                <Link href="/repertoire" className="underline">
+                  Create one
                 </Link>
-              </span>
-            </div>
-          )}
+              </p>
+            )}
 
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
-            <Card className="flex max-h-[60vh] flex-col overflow-hidden lg:max-h-[calc(100vh-9rem)]">
-              <div className="space-y-3 border-b border-line p-4">
-                <Tabs
-                  value={kind}
-                  onValueChange={(v) => {
-                    setKind(v as Finding['kind'])
-                    setVisible(PAGE)
-                  }}
-                >
-                  <TabsList>
-                    {(Object.keys(KINDS) as Finding['kind'][]).map((k) => (
-                      <TabsTrigger key={k} value={k} className="px-2">
-                        {KINDS[k].tab}
-                        <span className="ml-1 text-muted-foreground tabular">{gamesOf(k)}</span>
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
-                <Select value={speed} onValueChange={(v) => setSpeed(v as keyof typeof SPEEDS)}>
-                  <SelectTrigger className="w-full" aria-label="Time controls">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(SPEEDS).map(([value, { label }]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex-1 overflow-y-auto">
-                {list.slice(0, visible).map((f) => (
-                  <Row
-                    key={f.key}
-                    finding={f}
-                    rep={repertoires.find((r) => r.id === f.repId)}
-                    active={f === selected}
-                    onSelect={() => {
-                      setSelectedKey(f.key)
-                      if (window.matchMedia('(max-width: 1023px)').matches) {
-                        detailRef.current?.scrollIntoView({ behavior: 'smooth' })
-                      }
+            {added && addedRep && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-brand/30 bg-brand-soft/50 px-3 py-2 text-xs"
+              >
+                <Check size={14} className="text-brand" />
+                <span>
+                  Added <span className="font-mono font-medium">{added.san}</span> to {addedRep.name}.
+                </span>
+                <span className="ml-auto flex gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      if (getNode(addedRep.root, added.undoPath)) removeNodeAt(added.repId, added.undoPath)
+                      setAdded(null)
                     }}
-                  />
-                ))}
-                {visible < list.length && (
-                  <div className="p-3">
-                    <Button variant="ghost" size="sm" className="w-full" onClick={() => setVisible((v) => v + PAGE)}>
-                      Load more · {list.length - visible} left
+                  >
+                    <Undo2 size={13} /> Undo
+                  </Button>
+                  <Link href={added.drill}>
+                    <Button variant="outline" size="sm">
+                      <Target size={13} /> Drill it
                     </Button>
-                  </div>
-                )}
-                {!list.length && (
-                  <p className="px-4 py-10 text-center text-xs text-muted-foreground">
-                    {report.checked ? KINDS[kind].empty : 'No games to compare with these settings.'}
-                  </p>
-                )}
+                  </Link>
+                </span>
               </div>
-            </Card>
+            )}
 
-            <div ref={detailRef} className="scroll-mt-20">
-              {selected && rep && <Detail key={selected.key} finding={selected} rep={rep} onAdd={add} />}
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+              <Card className="flex max-h-[60vh] flex-col overflow-hidden lg:max-h-[calc(100vh-9rem)]">
+                <div className="space-y-3 border-b border-line p-4">
+                  <Tabs
+                    value={kind}
+                    onValueChange={(v) => {
+                      setKind(v as Finding['kind'])
+                      setVisible(PAGE)
+                    }}
+                  >
+                    <TabsList>
+                      {(Object.keys(KINDS) as Finding['kind'][]).map((k) => (
+                        <TabsTrigger key={k} value={k} className="px-2">
+                          {KINDS[k].tab}
+                          <span className="ml-1 text-muted-foreground tabular">{gamesOf(k)}</span>
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
+                  <Select value={speed} onValueChange={(v) => setSpeed(v as keyof typeof SPEEDS)}>
+                    <SelectTrigger className="w-full" aria-label="Time controls">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(SPEEDS).map(([value, { label }]) => (
+                        <SelectItem key={value} value={value}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex-1 overflow-y-auto">
+                  {list.slice(0, visible).map((f) => (
+                    <Row
+                      key={f.key}
+                      finding={f}
+                      rep={repertoires.find((r) => r.id === f.repId)}
+                      active={f === selected}
+                      onSelect={() => {
+                        setSelectedKey(f.key)
+                        if (window.matchMedia('(max-width: 1023px)').matches) {
+                          detailRef.current?.scrollIntoView({ behavior: 'smooth' })
+                        }
+                      }}
+                    />
+                  ))}
+                  {visible < list.length && (
+                    <div className="p-3">
+                      <Button variant="ghost" size="sm" className="w-full" onClick={() => setVisible((v) => v + PAGE)}>
+                        Load more · {list.length - visible} left
+                      </Button>
+                    </div>
+                  )}
+                  {!list.length && (
+                    <p className="px-4 py-10 text-center text-xs text-muted-foreground">
+                      {report.checked ? KINDS[kind].empty : 'No games to compare with these settings.'}
+                    </p>
+                  )}
+                </div>
+              </Card>
+
+              <div ref={detailRef} className="scroll-mt-20">
+                {selected && rep && <Detail key={selected.key} finding={selected} rep={rep} onAdd={add} />}
+              </div>
             </div>
-          </div>
-        </>
+          </TabsContent>
+        </Tabs>
       )}
     </div>
   )
