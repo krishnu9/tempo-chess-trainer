@@ -23,7 +23,7 @@ describe('parseSearch', () => {
         'info depth 10 seldepth 12 multipv 1 score cp 90 lowerbound nodes 1000 pv e2e4',
         'bestmove e2e4 ponder e7e5',
       ]),
-    ).toEqual({ cp: 34, mate: null, best: 'e2e4', depth: 9 })
+    ).toEqual({ cp: 34, mate: null, best: 'e2e4', depth: 9, pv: ['e2e4', 'e7e5'] })
   })
 
   it('ranks a quicker mate higher and handles positions with no move', () => {
@@ -56,7 +56,7 @@ describe('createJudge', () => {
     const judge = createJudge(async (_fen, { nodes, move }) => {
       calls.push(nodes)
       const cp = move && nodes < CONFIRM_NODES ? -100 : 30
-      return { cp, mate: null, best: 'e2e4', depth: 10 }
+      return { cp, mate: null, best: 'e2e4', depth: 10, pv: ['e2e4'] }
     })
     expect((await judge(START_FEN, 'a2a4')).loss).toBe(0)
     expect(calls).toHaveLength(4)

@@ -1,7 +1,14 @@
 import { epd } from './chess'
 
 /** Result of one search. `cp` is from the side to move; mates are mapped to large values. */
-export type Analysis = { cp: number; mate: number | null; best: string; depth: number }
+export type Analysis = {
+  cp: number
+  mate: number | null
+  best: string
+  depth: number
+  /** The expected line in UCI moves. It starts with `best`. */
+  pv: string[]
+}
 
 export type AnalyseOptions = { nodes: number; move?: string }
 
@@ -21,7 +28,7 @@ export type Judge = (fen: string, uci: string) => Promise<Judgement>
 const ENGINE_JS = '/engine/stockfish-19-lite-single.js'
 const ENGINE_WASM = '/engine/stockfish-19-lite-single.wasm'
 const START_TIMEOUT = 30_000
-const MATE_CP = 10_000
+export const MATE_CP = 10_000
 
 /** About depth 15 in opening positions. */
 export const QUICK_NODES = 60_000
@@ -60,7 +67,8 @@ export function parseSearch(lines: string[]): Analysis | null {
     const value = Number(m[3])
     const mate = m[2] === 'mate' ? value : null
     const cp = mate === null ? value : mate > 0 ? MATE_CP - mate : -MATE_CP - mate
-    return { cp, mate, best, depth: Number(m[1]) }
+    const pv = lines[i].match(/ pv (.+)$/)?.[1].trim().split(/\s+/) ?? []
+    return { cp, mate, best, depth: Number(m[1]), pv: pv[0] === best ? pv : [best] }
   }
   return null
 }

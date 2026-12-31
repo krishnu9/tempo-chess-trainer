@@ -60,6 +60,10 @@ Oxlint.
   random line, or drill one line. Misses show the expected arrow and
   your note on the move, then repeat in 10 minutes.
 - **My games** — load your latest games from Lichess or Chess.com by username.
+  - **Whole games** — Stockfish goes through every move. Tempo explains each
+    mistake in words: what it allowed, what you missed, and the line to play
+    through on the board. **What you miss most** sums this up over all reviewed
+    games, such as forks, pieces left to be taken, or king safety.
   - **You left** groups games where you played another move than prepared, with
     a drill for each line.
   - **No answer** and **Past your lines** group opponent moves you had no reply
@@ -91,9 +95,16 @@ with no login. Only standard games from the normal start position are read.
 
 Games are matched by position, not by move order. Tempo looks for the last
 position of a game that is in any repertoire for that side, so transpositions
-still count as prepared. It stores the first 40 plies of each game in
+still count as prepared. Only the first 40 plies are compared. The games are in
 `localStorage` under `tempo-games`. They are not part of the JSON backup,
 because they can be downloaded again.
+
+A review searches every position once, then takes a deeper look at each of your
+moves that seems to give up 10 or more points of win chance, the Lichess cut-off
+for a mistake. `src/lib/explain.ts` turns the two lines, yours and the better
+one, into words with fixed rules. It names a fork, pin or loose piece only when
+the line goes on to win something with it. When no rule fits, it says that the
+better move is a quiet improvement. Results are kept under `tempo-reviews`.
 
 ## Popularity snapshot
 
@@ -146,6 +157,7 @@ src/data/seed.ts                  demo repertoires and history
 src/lib/                          chess, tree, SRS, sessions, analytics, PGN
 src/store/store.ts                zustand store with persistence
 src/store/games.ts                downloaded games, stored separately
+src/store/reviews.ts              game reviews and the review run
 ```
 
 ## Deployment
@@ -163,6 +175,8 @@ metadata only, because study data lives in `localStorage`.
   your own opponents.
 - The Stockfish check is a short search with a small network. It catches moves
   that lose material or a clear advantage, not fine points of theory.
+- A game review explains tactics and simple plans. It does not know what you were
+  thinking, and it cannot explain every positional idea.
 - `localStorage` is small (about 5 MB). Export a backup for large repertoires.
 - Import skips games from a custom start position and other chess variants. Your
   own moves marked `?` or `??` are left out with their continuations.

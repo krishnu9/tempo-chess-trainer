@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { PlayedGame, Site } from '../lib/games'
+import { useReviews } from './reviews'
 
 export type Account = { username: string; updatedAt: number }
 
@@ -35,3 +36,7 @@ export const useGames = create<GamesStore>()(
     { name: 'tempo-games', version: 1 },
   ),
 )
+
+useGames.subscribe((s, before) => {
+  if (s.games !== before.games) useReviews.getState().keepOnly(s.games.map((g) => g.id))
+})
